@@ -1,0 +1,42 @@
+#!/bin/bash
+set -euo pipefail
+
+DEVICE="192.168.31.99:1122"
+REMOTE_DIR="/sdcard/Download/forMacmini"
+LOCAL_DIR="."
+CONNECTED=0
+
+usage() {
+  echo "Usage: receive [<ip-last-octet>] [<port>]" >&2
+}
+
+cleanup() {
+  if [[ "${CONNECTED}" -eq 1 ]]; then
+    adb disconnect "${DEVICE}" >/dev/null 2>&1 || true
+  fi
+}
+
+trap cleanup EXIT
+
+if [[ $# -eq 1 && "$1" =~ ^[0-9]+$ ]]; then
+  DEVICE="192.168.31.$1:5555"
+elif [[ $# -eq 2 && "$1" =~ ^[0-9]+$ && "$2" =~ ^[0-9]+$ ]]; then
+  DEVICE="192.168.31.$1:$2"
+elif [[ $# -ne 0 ]]; then
+  usage
+  exit 1
+fi
+
+adb connect "${DEVICE}" >/dev/null 2>&1
+CONNECTED=1
+
+FILES=$(adb -s "${DEVICE}" shell ls "${REMOTE_DIR}")
+if [[ -z "${FILES}" ]]; then
+  echo "No files found in ${REMOTE_DIR}" >&2
+  exit 1
+fi
+
+while IFS= read -r file; do
+  adb -s "${DEVICE}" pull "${REMOTE_DIR}/${file}" "${LOCAL_DIR}/"
+done <<< "${FILES}"
+echo "Received from ${DEVICE}:${REMOTE_DIR}/ → ${LOCAL_DIR}/"

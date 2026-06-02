@@ -1,0 +1,67 @@
+#!/bin/bash
+set -euo pipefail
+
+DEVICE="192.168.31.99:1122"
+REMOTE_DIR="/sdcard/Download/forMacmini"
+CONNECTED=0
+CLEAN_BEFORE=0
+
+usage() {
+  echo "Usage: send [--clean] [<number>] <file-or-directory-path>" >&2
+}
+
+cleanup() {
+  if [[ "${CONNECTED}" -eq 1 ]]; then
+    adb disconnect "${DEVICE}" >/dev/null 2>&1 || true
+  fi
+}
+
+trap cleanup EXIT
+
+if [[ $# -lt 1 || $# -gt 3 ]]; then
+  usage
+  exit 1
+fi
+
+if [[ "$1" == "--clean" ]]; then
+  CLEAN_BEFORE=1
+  shift
+fi
+
+if [[ $# -ge 2 && "$1" =~ ^[0-9]+$ ]]; then
+  DEVICE="192.168.31.$1:5555"
+  shift
+fi
+
+if [[ $# -ne 1 ]]; then
+  usage
+  exit 1
+fi
+
+if ! command -v adb >/dev/null 2>&1; then
+  echo "adb not found in PATH." >&2
+  exit 1
+fi
+
+SOURCE_PATH="${1/#\~/$HOME}"
+
+if [[ ! -e "${SOURCE_PATH}" ]]; then
+  echo "Path not found: ${SOURCE_PATH}" >&2
+  exit 1
+fi
+
+adb kill-server >/dev/null 2>&1 || true
+adb connect "${DEVICE}" >/dev/null
+CONNECTED=1
+
+adb -s "${DEVICE}" shell "mkdir -p '${REMOTE_DIR}'" >/dev/null
+if [[ "${CLEAN_BEFORE}" -eq 1 ]]; then
+  adb -s "${DEVICE}" shell "find '${REMOTE_DIR}' -mindepth 1 -delete" >/dev/null
+fi
+adb -s "${DEVICE}" push "${SOURCE_PATH}" "${REMOTE_DIR}/"
+
+if [[ "${CLEAN_BEFORE}" -eq 1 ]]; then
+  echo "Cleaned ${DEVICE}:${REMOTE_DIR}, then sent ${SOURCE_PATH}"
+else
+  echo "Sent to ${DEVICE}:${REMOTE_DIR}"
+fi

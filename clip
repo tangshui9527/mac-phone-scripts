@@ -1,0 +1,26 @@
+#!/bin/bash
+# Read Android clipboard and copy to macOS clipboard via ADB
+# Usage: clip [<number>]  (e.g. clip 17 → 192.168.31.17:5555)
+
+export LANG=en_US.UTF-8
+export LC_ALL=en_US.UTF-8
+
+DEVICE="192.168.31.99:1122"
+
+if [[ $# -ge 1 && "$1" =~ ^[0-9]+$ ]]; then
+  DEVICE="192.168.31.$1:5555"
+fi
+
+DEX_PATH="/data/local/tmp/clipread.dex"
+
+adb -s "$DEVICE" get-state >/dev/null 2>&1 || adb connect "$DEVICE" >/dev/null 2>&1
+
+CLIP=$(adb -s "$DEVICE" shell "CLASSPATH=$DEX_PATH app_process / ClipRead" 2>/dev/null | tr -d '\r')
+
+if [ -z "$CLIP" ]; then
+  echo "❌ Clipboard is empty or read failed" >&2
+  exit 1
+fi
+
+printf '%s' "$CLIP" | pbcopy
+echo "✅ Copied to macOS clipboard: ${CLIP:0:50}..."
